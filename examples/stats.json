@@ -1,0 +1,32 @@
+{
+  "segments": 4,
+  "points": 6410,
+  "selected": {
+    "distance_m": 71672.0,
+    "gain_m": 2985.5999999999995,
+    "duration_s": 84219.0
+  },
+  "source": {
+    "distance_m": "extensions/Distance",
+    "gain_m": "extensions/ElevationGain",
+    "duration_s": "extensions/TimeUsed (ms)"
+  },
+  "from_points": {
+    "distance_m": 70928.26339897176,
+    "gain_m": 3857.460000000008,
+    "duration_s": 83169.0
+  },
+  "display": {
+    "距离": "71.67 km",
+    "累计爬升": "2986 m",
+    "用时": "23h 23m 39s"
+  },
+  "route_color": "#EC5D29",
+  "layout": "top",
+  "overlay_xywh": [
+    63,
+    188,
+    283,
+    365
+  ]
+}
