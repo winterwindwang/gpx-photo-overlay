@@ -24,8 +24,9 @@ def options():
     source.add_argument("--overlay", type=Path, help="直接复用已有透明 PNG，需同时传入 --photo")
     parser.add_argument("--out", type=Path, required=True, help="输出目录")
     parser.add_argument("--photo", type=Path, help="要合成的照片")
-    parser.add_argument("--layout", choices=["top", "bottom", "left", "right"], default="top",
-                        help="运动数据在轨迹的哪一侧")
+    parser.add_argument("--layout", choices=["top", "bottom", "left", "right"], default=None,
+                        help="运动数据在轨迹的哪一侧；省略时按轨迹形状自动选择"
+                             "（水平长条→上方横排，垂直长条→左侧，近方形→上方）")
     parser.add_argument("--row", action="store_true", help="上方或下方数据排成一行")
     parser.add_argument("--color", type=color, default="#EC5D29", help="轨迹颜色")
     parser.add_argument("--text-color", type=color, default="#FFFFFF", help="文字颜色")
@@ -57,10 +58,21 @@ def main(args):
     if args.gpx:
         chunks, ext = read_gpx(args.gpx)
         geometry = project(chunks)
+        if args.layout is None:
+            gw, gh = geometry[1], geometry[2]
+            if args.row:
+                args.layout = "top"
+            elif gw / max(gh, 1e-12) >= 1.3:      # 水平长条：数据横排在轨迹上方
+                args.layout, args.row = "top", True
+            elif gh / max(gw, 1e-12) >= 1.3:      # 垂直长条：数据放在轨迹左侧
+                args.layout = "left"
+            else:                                 # 近方形：上方竖排
+                args.layout = "top"
         report = statistics(chunks, ext, args.from_points)
         report["display"] = dict(metric_text(report["selected"]))
         report["route_color"] = "#%02X%02X%02X" % args.color
         report["layout"] = args.layout
+        report["row"] = bool(args.row)
         files["route.png"] = route_png(geometry, args.color, args.weight)
         art = files["sticker.png"] = sticker(geometry, report["selected"], args)
     else:

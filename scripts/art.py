@@ -179,7 +179,14 @@ def auto_center(photo, artwork, size, ink):
         x, y = pair
         tile = cost.crop((x, y, x+sw, y+sh))
         penalty = ImageStat.Stat(ImageChops.multiply(tile, mask)).sum[0]*255/mass
-        return penalty + 8*((x+sw/2)/w-.5)**2 + 8*((y+sh/2)/h-.5)**2
+        penalty += 8*((x+sw/2)/w-.5)**2 + 8*((y+sh/2)/h-.5)**2
+        # 不要落在四个角落：除非贴纸本身至少占画面 1/4（面积 >= 25%）。
+        left, right = x/w, (x+sw)/w
+        top, bottom = y/h, (y+sh)/h
+        in_corner = (left < .12 or right > .88) and (top < .12 or bottom > .88)
+        if in_corner and sw*sh < .25*w*h:
+            penalty += 60
+        return penalty
 
     def offsets(n, d):
         pad = min(round(n*.025), (n-d)//2)
