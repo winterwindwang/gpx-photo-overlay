@@ -3,7 +3,7 @@ import math
 import os
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 
 DISPLAY = Path(__file__).resolve().parents[1] / "assets" / "Unbounded.ttf"
@@ -76,6 +76,7 @@ class Canvas:
         self.image = Image.new("RGBA", (round(width*self.scale), round(height*self.scale)))
         self.font = font
         self.ink = ink
+        self.text_boxes = []
 
     def text(self, string, cx, cy, size, max_width, weight=600, spacing=0):
         s = self.scale
@@ -101,6 +102,8 @@ class Canvas:
         if mask.width > max_width*s:
             mask = mask.resize((round(max_width*s), max(1, round(mask.height*max_width*s/mask.width))), LANCZOS)
         xy = (round(cx*s-mask.width/2), round(cy*s-mask.height/2))
+        self.text_boxes.append((xy[0]/self.image.width, xy[1]/self.image.height,
+                                mask.width/self.image.width, mask.height/self.image.height))
         self.image.paste(self.ink, (*xy, xy[0]+mask.width, xy[1]+mask.height), mask)
 
     def finish(self, shadow):
@@ -153,58 +156,15 @@ def sticker(geometry, values, args):
         canvas.text(value, x, y+35, 26.5, 218 if row else 250, weight=620)
     if footer:
         canvas.text(footer, margin+w/2, margin+h+30, 16.5, w*.92, weight=810, spacing=1.25)
-    return canvas.finish(not args.no_shadow)
+    return canvas.finish(not args.no_shadow), canvas.text_boxes
 
 
-def auto_center(photo, artwork, size, ink):
-    """Prefer quiet, contrasting backgrounds underneath the actual glyphs."""
-    thumb = photo.convert("L")
-    thumb.thumbnail((240, 240), LANCZOS)
-    w, h = thumb.size
-    sw, sh = [max(1, round(d*n/orig)) for d, n, orig in zip(size, thumb.size, photo.size)]
-    grad = ImageChops.subtract(thumb.filter(ImageFilter.MaxFilter(3)),
-                               thumb.filter(ImageFilter.MinFilter(3)))
-    lum = Image.new("RGB", (1, 1), ink).convert("L").getpixel((0, 0))
-    cost = thumb.point(lambda v: 255-abs(v-lum))
-    cost = Image.blend(cost, grad, .48)
-    alpha = artwork.getchannel("A")
-    similar = artwork.convert("L").point(lambda v: 255 if abs(v-lum) < 22 else 0)
-    text = ImageChops.multiply(alpha, similar)
-    mask = ImageChops.add(text, alpha.point(lambda v: v//6)).resize((sw, sh), LANCZOS)
-    # ImageStat treats all nonzero mask values equally. Multiply first to keep
-    # thin labels visible and downweight the path and drop shadow.
-    mass = max(1, ImageStat.Stat(mask).sum[0])
-
-    def score(pair):
-        x, y = pair
-        tile = cost.crop((x, y, x+sw, y+sh))
-        penalty = ImageStat.Stat(ImageChops.multiply(tile, mask)).sum[0]*255/mass
-        penalty += 8*((x+sw/2)/w-.5)**2 + 8*((y+sh/2)/h-.5)**2
-        # 不要落在四个角落：除非贴纸本身至少占画面 1/4（面积 >= 25%）。
-        left, right = x/w, (x+sw)/w
-        top, bottom = y/h, (y+sh)/h
-        in_corner = (left < .12 or right > .88) and (top < .12 or bottom > .88)
-        if in_corner and sw*sh < .25*w*h:
-            penalty += 60
-        return penalty
-
-    def offsets(n, d):
-        pad = min(round(n*.025), (n-d)//2)
-        return sorted({round(pad+(n-d-2*pad)*i/18) for i in range(19)})
-
-    x, y = min(((x, y) for x in offsets(w, sw) for y in offsets(h, sh)), key=score)
-    return ((x+sw/2)/w, (y+sh/2)/h)
-
-
-def compose(photo, artwork, center, limit, shade, ink=(255, 255, 255)):
-    """Fit inside requested image fractions. Clamp centre to avoid trimming the art."""
+def compose(photo, artwork, rect, shade, protected=()):
+    """Use the exact final rectangle selected by the layout engine."""
     w, h = photo.size
-    scale = min(w*limit[0]/artwork.width, h*limit[1]/artwork.height)
-    size = (max(1, round(artwork.width*scale)), max(1, round(artwork.height*scale)))
-    if center is None:
-        center = auto_center(photo, artwork, size, ink)
+    left, top, sw, sh = rect
+    size = sw, sh
     layer = artwork.resize(size, LANCZOS)
-    left, top = (max(0, min(n-d, round(n*c-d/2))) for n, d, c in zip((w, h), size, center))
     base = photo.convert("RGBA")
     if shade:
         # Feathered local darkening preserves the original detail and skyline.
@@ -216,4 +176,6 @@ def compose(photo, artwork, center, limit, shade, ink=(255, 255, 255)):
         mask.putdata([round(255*shade*math.exp(-x-y)) for y in dy for x in dx])
         base.paste((2, 23, 38, 255), (0, 0, w, h), mask.resize((w, h), Image.Resampling.BICUBIC))
     base.alpha_composite(layer, (left, top))
-    return base, (left, top, *size)
+    for box in protected:
+        base.paste(photo.crop(box).convert("RGBA"), box)
+    return base

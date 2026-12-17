@@ -86,12 +86,26 @@ def statistics(segments, ext, from_points=False):
                    duration_s=seconds if has_time else None)
     selected = derived.copy()
     source = {k: "points" if v is not None else "unavailable" for k, v in derived.items()}
+    warnings = []
     if not from_points:
         for field, key in [("distance_m", "Distance"), ("gain_m", "ElevationGain")]:
             value = ext.get(key)
-            if value is not None and (value > 0 or (key == "ElevationGain" and value == 0)):
-                selected[field] = value
-                source[field] = "extensions/" + key
+            if key not in ext:
+                continue
+            ref = derived[field]
+            invalid = value is None or value < 0 or (value == 0 and key == "Distance")
+            # Wide margins allow for GPS sampling, smoothing and elevation noise.
+            if not invalid and field == "distance_m" and ref > 0:
+                invalid = not .25 <= value / ref <= 4
+            if not invalid and field == "gain_m":
+                invalid = value > max(300, 5*ref) if ref is not None else value > max(500, 2*distance)
+            if invalid:
+                warnings.append(f"{key} 汇总值或单位异常，已回退到可用的分段数据。")
+                continue
+            selected[field] = value
+            source[field] = "extensions/" + key
+            if ref is None:
+                warnings.append(f"{key} 缺少逐点数据佐证，请确认单位为米。")
         # TimeUsed is not a GPX standard. Check its unit against this export's
         # epoch fields or segment spans before interpreting it as milliseconds.
         used = ext.get("TimeUsed")
@@ -106,7 +120,10 @@ def statistics(segments, ext, from_points=False):
             if scale and (not seconds or not has_time or 0.1 <= used / scale / seconds <= 10):
                 selected["duration_s"] = used / scale
                 source["duration_s"] = "extensions/TimeUsed (" + ("ms" if scale == 1000 else "s") + ")"
-    return dict(segments=len(segments), points=sum(map(len, segments)),
+        if "TimeUsed" in ext and not source["duration_s"].startswith("extensions"):
+            warnings.append("TimeUsed 数值异常或单位不明，已忽略。")
+    raw = {k: ext[k] for k in ("Distance", "ElevationGain", "TimeUsed") if k in ext}
+    return dict(summary=raw, warnings=warnings, segments=len(segments), points=sum(map(len, segments)),
                 selected=selected, source=source, from_points=derived)
 
 

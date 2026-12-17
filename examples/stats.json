@@ -1,4 +1,10 @@
 {
+  "summary": {
+    "Distance": 71672.0,
+    "ElevationGain": 2985.5999999999995,
+    "TimeUsed": 84219000.0
+  },
+  "warnings": [],
   "segments": 4,
   "points": 6410,
   "selected": {
@@ -23,10 +29,25 @@
   },
   "route_color": "#EC5D29",
   "layout": "top",
+  "row": true,
+  "placement": "auto",
   "overlay_xywh": [
-    63,
-    188,
-    283,
-    365
-  ]
+    23,
+    209,
+    543,
+    217
+  ],
+  "composition": {
+    "width_ratio": 0.60266,
+    "height_ratio": 0.3807,
+    "area_ratio": 0.22944,
+    "shade": 0.25,
+    "min_text_height_px": 8.75,
+    "estimated_luma_gap": 134.3,
+    "corner": false,
+    "protected_regions": 0,
+    "protected_overlap": null,
+    "explicit_fit": false,
+    "warnings": []
+  }
 }
